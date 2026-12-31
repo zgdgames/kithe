@@ -87,7 +87,7 @@ public class MainActivity extends Activity {
     static final String ACTION_OPEN_APP = "com.kithe.browser.OPEN_APP";
     static final int REQ_FILE = 1;
     static final int REQ_VOICE = 2;
-    static final String ASSISTANT_PKG = "com.igx.assistant";
+    static final String ASSISTANT_PKG = "com.subatomic.assistant";
     static final String EXTRA_WIDGET = "kithe_widget";
     static final Object ASYNC = new Object();
     static final int BG = 0xFF1E1F26;
@@ -129,6 +129,7 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private FrameLayout tabHost;
     private WebView chrome;
+    GoogleAccounts google;
     private final Map<Integer, Tab> tabs = new LinkedHashMap<>();
     private final List<Integer> tabOrder = new ArrayList<>();
     private int activeTabId = -1;
@@ -238,6 +239,7 @@ public class MainActivity extends Activity {
         density = getResources().getDisplayMetrics().density;
         WebView.setWebContentsDebuggingEnabled(false);
         store = new Store(getFilesDir());
+        KitheDialog.system = "default".equals(store.settings().optString("uiStyle"));
         aiModeOn = getSharedPreferences("ui", MODE_PRIVATE).getBoolean("aiOn", false);
         startService(new Intent(this, TaskTracker.class));
         try {
@@ -288,6 +290,9 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setTextZoom(100);
         chrome.addJavascriptInterface(new Bridge(), "KitheNative");
+        google = new GoogleAccounts(this, email -> runOnUiThread(() -> {
+            try { emit("google:changed", new JSONObject().put("email", email)); } catch (JSONException ignored) { }
+        }));
         chrome.setOnTouchListener(new View.OnTouchListener() {
             private boolean forwarding;
 
@@ -475,7 +480,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    // AI Mode is the IGX Assistant's answer, shown inside Kithe. It comes from
+    // AI Mode is the Bolide Assistant's answer, shown inside Kithe. It comes from
     // the private, signed-out search, never from Kithe, so the two can't loop.
     void setAiMode(boolean on) {
         aiModeOn = on;
@@ -624,6 +629,12 @@ public class MainActivity extends Activity {
         uiRects = out;
     }
 
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (google != null) google.refresh();
+    }
+
     void emit(String channel, JSONObject data) {
         if (chrome == null) return;
         String js = "window.__kitheEmit(" + JSONObject.quote(channel) + "," + (data == null ? "null" : data.toString()) + ")";
@@ -747,6 +758,16 @@ public class MainActivity extends Activity {
             case "nav:reload": { Tab t = tabs.get(a.getInt("tabId")); if (t != null) t.view.reload(); return null; }
             case "nav:stop": { Tab t = tabs.get(a.getInt("tabId")); if (t != null) t.view.stopLoading(); return null; }
             case "tab:new": return createTab(a.isNull("url") ? null : a.optString("url", null), null);
+            case "google:list": return google.list();
+            case "google:add": google.beginAdd(); createTab(GoogleAccounts.SIGN_IN_URL, null); return true;
+            case "google:switch": {
+                google.switchTo(a.isNull("id") ? null : a.optString("id", null));
+                for (Tab t : tabs.values()) {
+                    try { if (t.view.getUrl() != null && GoogleAccounts.isAccountSite(Uri.parse(t.view.getUrl()).getHost(), "/")) t.view.reload(); } catch (Exception ignored) { }
+                }
+                return true;
+            }
+            case "google:remove": google.remove(a.getString("id")); return true;
             case "tab:close": closeTab(a.getInt("tabId")); return null;
             case "tab:switch": switchTab(a.getInt("tabId")); return null;
             case "tab:getState": { Tab t = tabs.get(a.getInt("tabId")); return t == null ? null : tabState(t); }
@@ -758,7 +779,11 @@ public class MainActivity extends Activity {
             case "bookmarks:rename": return store.updateBookmark(a.getLong("id"), new JSONObject().put("title", a.getString("title")));
             case "bookmarks:setFolder": return store.updateBookmark(a.getLong("id"), new JSONObject().put("folder", a.isNull("folder") || a.optString("folder").isEmpty() ? JSONObject.NULL : a.getString("folder")));
             case "settings:get": return store.settings();
-            case "settings:set": return store.setSettings(a);
+            case "settings:set": {
+                JSONObject saved = store.setSettings(a);
+                KitheDialog.system = "default".equals(saved.optString("uiStyle"));
+                return saved;
+            }
             case "app:install": installAsApp(reqId, a); return ASYNC;
             case "app:version": {
                 try {
@@ -1007,6 +1032,7 @@ public class MainActivity extends Activity {
         Tab tab = tabs.get(id);
         if (tab == null) return;
         activeTabId = id;
+        if (tab.view.getUrl() != null) google.scope(tab.view.getUrl());
         for (Tab t : tabs.values()) applyTabState(t, t.id == id);
         sendTabState(tab);
     }
@@ -1237,6 +1263,12 @@ public class MainActivity extends Activity {
 
         wv.setWebViewClient(new WebViewClient() {
             @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (request.isForMainFrame()) google.scope(request.getUrl().toString());
+                return null;
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
                 if (url.startsWith("kithe-search:")) {
@@ -1258,8 +1290,8 @@ public class MainActivity extends Activity {
                     setAiMode(!aiModeOn);
                     return true;
                 }
-                if (url.startsWith("kithe-installigx:")) {
-                    new Thread(() -> IgxInstaller.run(MainActivity.this, msg -> runOnUiThread(() -> Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show()))).start();
+                if (url.startsWith("kithe-installbolide:")) {
+                    new Thread(() -> BolideInstaller.run(MainActivity.this, msg -> runOnUiThread(() -> Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show()))).start();
                     return true;
                 }
                 if (url.startsWith("kithe-voice:")) {
@@ -1313,6 +1345,7 @@ public class MainActivity extends Activity {
                 String script = tab.injections.get(url);
                 if (script != null) view.evaluateJavascript(script, null);
                 view.evaluateJavascript(MEDIA_WATCH_JS, null);
+                google.pageFinished();
                 sendTabState(tab);
             }
 
@@ -1424,10 +1457,12 @@ public class MainActivity extends Activity {
             public boolean onJsPrompt(WebView view, String url, String message, String defaultValue, final JsPromptResult result) {
                 final EditText input = new EditText(MainActivity.this);
                 input.setText(defaultValue);
-                input.setTextColor(KitheDialog.TEXT);
-                input.setBackground(KitheDialog.rounded(MainActivity.this, 0xFF1E1F26, KitheDialog.LINE, 14));
-                int pad = KitheDialog.dp(MainActivity.this, 12);
-                input.setPadding(pad, pad, pad, pad);
+                if (!KitheDialog.system) {
+                    input.setTextColor(KitheDialog.TEXT);
+                    input.setBackground(KitheDialog.rounded(MainActivity.this, 0xFF1E1F26, KitheDialog.LINE, 14));
+                    int pad = KitheDialog.dp(MainActivity.this, 12);
+                    input.setPadding(pad, pad, pad, pad);
+                }
                 KitheDialog.show(MainActivity.this, null, message, input, "OK", () -> result.confirm(input.getText().toString()),
                         "Cancel", result::cancel, result::cancel, true);
                 return true;
@@ -1455,13 +1490,27 @@ public class MainActivity extends Activity {
             }
         });
 
-        // Holding = right-click. On an image that opens the image menu; for
+        // Holding = right-click. On an image or a link that opens its menu; for
         // anything else the page (and the system) handle it as usual.
         wv.setOnLongClickListener(v -> {
             WebView.HitTestResult hit = wv.getHitTestResult();
             int type = hit.getType();
-            if ((type == WebView.HitTestResult.IMAGE_TYPE || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) && hit.getExtra() != null) {
-                showImageMenu(hit.getExtra(), tab);
+            String extra = hit.getExtra();
+            if (extra == null) return false;
+            if (type == WebView.HitTestResult.IMAGE_TYPE) {
+                showPressMenu(extra, null, tab);
+                return true;
+            }
+            if (type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
+                // The hit only carries the image; the link around it is asked for separately.
+                wv.requestFocusNodeHref(new Handler(Looper.getMainLooper(), msg -> {
+                    if (tabs.containsKey(tab.id) && !isFinishing()) showPressMenu(extra, msg.getData().getString("url"), tab);
+                    return true;
+                }).obtainMessage());
+                return true;
+            }
+            if (type == WebView.HitTestResult.SRC_ANCHOR_TYPE && isWebAddress(extra)) {
+                showPressMenu(null, extra, tab);
                 return true;
             }
             return false;
@@ -1498,13 +1547,49 @@ public class MainActivity extends Activity {
 
     // -------------------------------------------------------------- images
 
-    void showImageMenu(final String src, final Tab tab) {
-        KitheDialog.show(this, "Image", null, null, "Download image", () -> {
-            try {
-                emit("image:ask-name", new JSONObject().put("srcURL", src).put("defaultName", defaultImageName(src)));
-            } catch (JSONException ignored) {
-            }
-        }, "Copy image", () -> copyImage(src, tab.view.getUrl()), null, true);
+    void showPressMenu(final String image, final String link, final Tab tab) {
+        LinkedHashMap<String, Runnable> items = new LinkedHashMap<>();
+        if (image != null) {
+            items.put("Open image in new tab", () -> openImageTab(image, tab.view.getUrl()));
+            items.put("Copy image", () -> copyImage(image, tab.view.getUrl()));
+            items.put("Copy image address", () -> copyAddress(image));
+            items.put("Download image", () -> {
+                try {
+                    emit("image:ask-name", new JSONObject().put("srcURL", image).put("defaultName", defaultImageName(image)));
+                } catch (JSONException ignored) {
+                }
+            });
+        }
+        if (isWebAddress(link)) {
+            items.put("Open link in new tab", () -> createTab(link, null));
+            items.put("Copy link address", () -> copyAddress(link));
+        }
+        KitheDialog.menu(this, image != null ? "Image" : "Link", items);
+    }
+
+    static boolean isWebAddress(String url) {
+        return url != null && (url.startsWith("http://") || url.startsWith("https://"));
+    }
+
+    void copyAddress(String address) {
+        try {
+            ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Address", address));
+            Toast.makeText(this, "Address copied", Toast.LENGTH_SHORT).show();
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "That address is too long to copy", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // Loads the image directly: the address resolver would treat data:
+    // addresses as search text.
+    void openImageTab(String src, String pageUrl) {
+        Tab tab = newTab();
+        Map<String, String> headers = new HashMap<>();
+        Uri page = pageUrl == null ? null : Uri.parse(pageUrl);
+        if (page != null && "https".equals(page.getScheme()) && src.startsWith("https://")) {
+            headers.put("Referer", "https://" + page.getAuthority() + "/");
+        }
+        tab.view.loadUrl(src, headers);
     }
 
     static String defaultImageName(String src) {
@@ -1966,7 +2051,8 @@ public class MainActivity extends Activity {
                         .put("searchEngine", "https://www.google.com/search?q=%s")
                         .put("googleApiKey", "")
                         .put("googleCx", "")
-                        .put("searchMode", "direct");
+                        .put("searchMode", "direct")
+                        .put("uiStyle", "custom");
                 String saved = read("settings.json");
                 if (saved != null) {
                     JSONObject o = new JSONObject(saved);

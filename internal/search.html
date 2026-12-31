@@ -226,7 +226,7 @@
     body.ai #logo { background: linear-gradient(135deg, #6fa8ff, #9c8cff); -webkit-background-clip: text; background-clip: text; }
     body.ai .bar { background: linear-gradient(90deg, #6fa8ff, #9c8cff, #6fa8ff); background-size: 200% 100%; }
     .aihead { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-weight: 700; font-size: 16px; }
-    .aidot { width: 24px; height: 24px; border-radius: 7px; background: url(igx-icon.png) center / cover; }
+    .aidot { width: 24px; height: 24px; border-radius: 7px; background: url(bolide-icon.png) center / cover; }
     .aicard { max-width: 720px; background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 16px 18px; }
     .aicard p { margin: 0 0 12px; font-size: 15px; line-height: 1.6; }
     .aicard p:last-child { margin-bottom: 0; }
@@ -258,7 +258,7 @@
     <button class="stab" id="newsTab" type="button">News</button>
     <button class="stab" id="videosTab" type="button">Videos</button>
   </div>
-  <div id="installbar" class="hidden"><span>Want IGX Assistant on your phone?</span><button id="installBtn" type="button">Install the app</button></div>
+  <div id="installbar" class="hidden"><span>Want Bolide Assistant on your phone?</span><button id="installBtn" type="button">Install the app</button></div>
   <div id="bar" class="bar"></div>
   <div id="stats" class="hidden"></div>
   <div id="answer" class="hidden"></div>
@@ -278,7 +278,7 @@
     const kind = new URLSearchParams(location.search).get('kind') || 'web';
     document.body.classList.toggle('ai', isAi);
     document.getElementById('installbar').classList.toggle('hidden', !isAi);
-    document.getElementById('installBtn').addEventListener('click', () => { window.location.href = 'kithe-installigx:go'; });
+    document.getElementById('installBtn').addEventListener('click', () => { window.location.href = 'kithe-installbolide:go'; });
     document.getElementById(isAi ? 'aiTab' : kind === 'web' ? 'allTab' : kind + 'Tab').classList.add('active');
     const pendingQ = new URLSearchParams(location.search).get('q') || '';
     // The native side (not localStorage, so each tab's thread stays its
@@ -302,11 +302,11 @@
       window.location.href = 'kithe-ai:' + encodeURIComponent(msg);
     }
     function turnsHtml() {
-      return chat.map((t) => '<div class="ububble">' + escapeHtml(t.q) + '</div><div class="aicard"><div class="aihead"><div class="aidot"></div>IGX Assistant</div>'
+      return chat.map((t) => '<div class="ububble">' + escapeHtml(t.q) + '</div><div class="aicard"><div class="aihead"><div class="aidot"></div>Bolide Assistant</div>'
         + String(t.a).split('\n').map((x) => x.trim()).filter(Boolean).map((x) => '<p>' + escapeHtml(x) + '</p>').join('') + '</div>').join('');
     }
     function composerHtml() {
-      return '<form id="composer"><input id="composerInput" type="text" placeholder="Message IGX Assistant" autocomplete="off" spellcheck="false" /><button type="submit" title="Send"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>';
+      return '<form id="composer"><input id="composerInput" type="text" placeholder="Message Bolide Assistant" autocomplete="off" spellcheck="false" /><button type="submit" title="Send"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>';
     }
     function wireComposer() {
       const f = document.getElementById('composer');
@@ -367,7 +367,7 @@
       if (isAi) {
         resultsEl.classList.add('chat');
         if (!state.query) {
-          resultsEl.innerHTML = '<div class="state-box"><h2>AI Mode</h2>Ask anything and the IGX Assistant will answer.</div>';
+          resultsEl.innerHTML = '<div class="state-box"><h2>AI Mode</h2>Ask anything and the Bolide Assistant will answer.</div>';
           return;
         }
         if (state.error) {
@@ -378,7 +378,7 @@
         }
         if (state.partial) {
           const paras = String(state.answer || '').split('\n').map((x) => x.trim()).filter(Boolean);
-          resultsEl.innerHTML = turnsHtml() + '<div class="ububble">' + escapeHtml(state.query) + '</div><div class="aicard"><div class="aihead"><div class="aidot"></div>IGX Assistant</div>'
+          resultsEl.innerHTML = turnsHtml() + '<div class="ububble">' + escapeHtml(state.query) + '</div><div class="aicard"><div class="aihead"><div class="aidot"></div>Bolide Assistant</div>'
             + paras.map((x) => '<p>' + escapeHtml(x) + '</p>').join('') + '</div>';
           return;
         }

@@ -78,6 +78,12 @@
     renameBookmark: (id, title) => invoke('bookmarks:rename', { id, title }),
     setBookmarkFolder: (id, folder) => invoke('bookmarks:setFolder', { id, folder }),
 
+    googleList: () => invoke('google:list'),
+    googleAdd: () => invoke('google:add'),
+    googleSwitch: (id) => invoke('google:switch', { id }),
+    googleRemove: (id) => invoke('google:remove', { id }),
+    onGoogleChanged: (cb) => on('google:changed', cb),
+
     getSettings: () => invoke('settings:get'),
     setSettings: (partial) => invoke('settings:set', partial),
 

@@ -14,6 +14,8 @@
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
 
     <queries>
+        <package android:name="com.subatomic.assistant" />
+        <package android:name="com.bolide.assistant" />
         <package android:name="com.igx.assistant" />
         <intent>
             <action android:name="com.android.launcher.action.INSTALL_SHORTCUT" />
@@ -76,6 +78,16 @@
             android:name=".PrivateSearchService"
             android:exported="false"
             android:process=":private" />
+        <activity
+            android:name=".AssistSignInActivity"
+            android:exported="true"
+            android:process=":assist"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <service
+            android:name=".AssistEngineService"
+            android:exported="true"
+            android:process=":assist" />
         <receiver android:name=".KitheWidget$Bar" android:label="Kithe Search" android:exported="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_bar_info" />
@@ -89,7 +101,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_large_info" />
         </receiver>
         <receiver android:name=".UpdateReceiver" android:exported="false" />
-        <receiver android:name=".IgxInstallReceiver" android:exported="false" />
+        <receiver android:name=".BolideInstallReceiver" android:exported="false" />
         <service android:name=".UpdateJobService" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".MediaSessionService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".TaskTracker" android:exported="false" />

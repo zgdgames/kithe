@@ -24,6 +24,7 @@ const DEFAULT_SETTINGS = {
   googleApiKey: '',
   googleCx: '',
   searchMode: 'direct', // 'direct' = go straight to the real search engine, 'api' = private results page
+  uiStyle: 'default', // 'default' = the system's own menus, 'custom' = Kithe's styled ones
 };
 
 function getBookmarks() {

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, BrowserView, ipcMain, Menu, screen, session } = require('electron');
+const { app, BrowserWindow, BrowserView, ipcMain, Menu, screen, session, clipboard } = require('electron');
 const path = require('path');
 const fs = require('node:fs');
 const https = require('node:https');
@@ -410,7 +410,62 @@ function navigateTab(tabId, rawInput, forceWeb = false) {
   }
 }
 
-function createTab(initialUrl) {
+// Kithe's own styled menu. It is drawn in a see-through view covering the
+// whole window, so clicking anywhere outside the menu dismisses it. The view is
+// kept and reused: destroying it while input is still arriving can crash Electron.
+let closeCustomMenu = null;
+let menuView = null;
+
+async function showCustomMenu(tab, items, x, y) {
+  closeCustomMenu?.();
+  const win = mainWindow;
+  if (!menuView || menuView.webContents.isDestroyed()) {
+    menuView = new BrowserView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+    menuView.setBackgroundColor('#00000000');
+  }
+  const view = menuView;
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    closeCustomMenu = null;
+    if (!win.isDestroyed()) {
+      win.removeListener('resize', close);
+      win.removeListener('blur', close);
+      win.removeBrowserView(view);
+    }
+  };
+  closeCustomMenu = close;
+  try {
+    const [theme] = await Promise.all([
+      win.webContents.executeJavaScript(`(() => {
+        const s = getComputedStyle(document.documentElement);
+        return Object.fromEntries(['--accent', '--accent-2', '--bg'].map((n) => [n, s.getPropertyValue(n).trim()]));
+      })()`),
+      view.webContents.loadFile(path.join(INTERNAL_DIR, 'menu.html')),
+    ]);
+    if (closed || win.isDestroyed()) return;
+    const [width, height] = win.getContentSize();
+    const page = tab.view.getBounds();
+    win.addBrowserView(view);
+    view.setBounds({ x: 0, y: 0, width, height });
+    win.on('resize', close);
+    win.on('blur', close);
+    view.webContents.focus();
+    const choice = await view.webContents.executeJavaScript(`showMenu(${JSON.stringify({
+      items: items.map((i) => i.label || null), x: page.x + x, y: page.y + y, theme,
+    })})`);
+    if (closed) return;
+    close();
+    if (tab.view.webContents.isDestroyed()) return;
+    tab.view.webContents.focus();
+    items[choice]?.click();
+  } catch {
+    close();
+  }
+}
+
+function createTab(initialUrl, image = null) {
   const id = nextTabId++;
   const view = new BrowserView({
     webPreferences: {
@@ -448,7 +503,7 @@ function createTab(initialUrl) {
       setAiMode(!aiModeOn);
       return;
     }
-    if (url.startsWith('kithe-voice:') || url.startsWith('kithe-installigx:')) {
+    if (url.startsWith('kithe-voice:') || url.startsWith('kithe-installbolide:')) {
       event.preventDefault();
       return;
     }
@@ -503,19 +558,38 @@ function createTab(initialUrl) {
     return { action: 'deny' };
   });
 
-  // Right-clicking an image offers Copy Image / Download Image…
   wc.on('context-menu', (event, params) => {
-    if (params.mediaType !== 'image' || !params.srcURL) return;
-    Menu.buildFromTemplate([
-      { label: 'Copy Image', click: () => wc.copyImageAt(params.x, params.y) },
-      {
-        label: 'Download Image…',
-        click: () => mainWindow?.webContents.send('image:ask-name', {
-          srcURL: params.srcURL,
-          defaultName: defaultImageName(params.srcURL),
-        }),
-      },
-    ]).popup({ window: mainWindow });
+    const items = [];
+    if (params.mediaType === 'image' && params.srcURL) {
+      items.push(
+        {
+          label: 'Open Image in New Tab',
+          click: () => createTab(null, {
+            srcURL: params.srcURL,
+            referrer: { url: params.frameURL || params.pageURL, policy: params.referrerPolicy },
+          }),
+        },
+        { label: 'Copy Image', click: () => wc.copyImageAt(params.x, params.y) },
+        { label: 'Copy Image Address', click: () => clipboard.writeText(params.srcURL) },
+        {
+          label: 'Download Image…',
+          click: () => mainWindow?.webContents.send('image:ask-name', {
+            srcURL: params.srcURL,
+            defaultName: defaultImageName(params.srcURL),
+          }),
+        },
+      );
+    }
+    if (/^https?:/i.test(params.linkURL)) {
+      if (items.length) items.push({ type: 'separator' });
+      items.push(
+        { label: 'Open Link in New Tab', click: () => createTab(params.linkURL) },
+        { label: 'Copy Link Address', click: () => clipboard.writeText(params.linkURL) },
+      );
+    }
+    if (!items.length) return;
+    if (store.getSettings().uiStyle === 'custom') showCustomMenu(tab, items, params.x, params.y);
+    else Menu.buildFromTemplate(items).popup({ window: mainWindow });
   });
 
   wc.on('did-start-loading', () => {
@@ -533,13 +607,17 @@ function createTab(initialUrl) {
 
   mainWindow.webContents.send('tab:created', { id });
   switchTab(id);
-  navigateTab(id, initialUrl || 'home.local');
+  // Images load directly: the address resolver would treat data: and blob:
+  // addresses as search text.
+  if (image) wc.loadURL(image.srcURL, { httpReferrer: image.referrer }).catch(() => {});
+  else navigateTab(id, initialUrl || 'home.local');
   return id;
 }
 
 function switchTab(id) {
   const tab = tabs.get(id);
   if (!tab || !mainWindow) return;
+  closeCustomMenu?.();
   if (activeTabId !== null) {
     const prev = tabs.get(activeTabId);
     if (prev) mainWindow.removeBrowserView(prev.view);
@@ -920,6 +998,10 @@ ipcMain.handle('ai:get', () => aiModeOn);
 ipcMain.handle('ai:set', (e, { on }) => { aiModeOn = !!on; const tab = tabs.get(activeTabId); if (tab) tab.view.webContents.executeJavaScript(`window.__setAiOn && window.__setAiOn(${aiModeOn})`).catch(() => {}); });
 ipcMain.handle('search:ai', (e, { q }) => { if (activeTabId !== null) performSearch(activeTabId, (q || '').trim(), true); });
 ipcMain.handle('app:version', () => app.getVersion());
+ipcMain.handle('google:list', () => google ? google.list() : { accounts: [], active: null });
+ipcMain.handle('google:add', () => google?.add());
+ipcMain.handle('google:switch', (e, { id }) => google?.switchTo(id));
+ipcMain.handle('google:remove', (e, { id }) => google?.remove(id));
 ipcMain.handle('settings:get', () => store.getSettings());
 ipcMain.handle('settings:set', (e, partial) => store.setSettings(partial));
 
@@ -962,9 +1044,23 @@ ipcMain.on('modal:active', (e, active) => {
 if (process.argv.includes('--assistant-engine')) require('./assistantEngine').start();
 const ENGINE = process.argv.includes('--assistant-engine');
 
+const googleAccounts = require('./google-accounts');
+let google = null;
+// Google refuses to sign in inside a browser that calls itself Electron, so it is sent a plain Chrome name.
+app.userAgentFallback = app.userAgentFallback.replace(/\s(Electron|kithe)\/\S+/gi, '');
+
 app.whenReady().then(() => {
   if (ENGINE) return;
   updater.start();
+  google = googleAccounts.init({
+    openTab: (url) => createTab(url),
+    notify: (data) => mainWindow?.webContents.send('google:changed', data),
+    reloadGoogleTabs: () => {
+      for (const tab of tabs.values()) {
+        try { if (googleAccounts.isAccountSite(new URL(tab.view.webContents.getURL()).hostname, '/')) tab.view.webContents.reload(); } catch {}
+      }
+    },
+  });
   const openUrlArg = process.argv.find((a) => a.startsWith('--open-url='));
   if (openUrlArg) {
     const url = Buffer.from(openUrlArg.slice('--open-url='.length), 'base64url').toString('utf-8');

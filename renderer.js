@@ -511,16 +511,70 @@ searchModeToggle.addEventListener('click', (e) => {
   if (btn) setSearchMode(btn.dataset.mode);
 });
 
+const uiStyleToggle = document.getElementById('uiStyleToggle');
+uiStyleToggle.addEventListener('click', (e) => {
+  const btn = e.target.closest('.segmented-opt');
+  if (btn) uiStyleToggle.dataset.value = btn.dataset.mode;
+});
+
+// --- Google accounts ---
+const googleSection = document.getElementById('googleSection');
+const googleList = document.getElementById('googleList');
+async function renderGoogleAccounts() {
+  if (!window.browserAPI.googleList) { googleSection.classList.add('hidden'); return; }
+  const { accounts, active } = await window.browserAPI.googleList();
+  googleList.textContent = '';
+  const row = (title, sub, isActive, buttons) => {
+    const el = document.createElement('div');
+    el.className = 'google-row' + (isActive ? ' active' : '');
+    const text = document.createElement('div');
+    text.className = 'google-text';
+    const t = document.createElement('span');
+    t.className = 'google-email';
+    t.textContent = title;
+    const s = document.createElement('small');
+    s.textContent = isActive ? 'Active' : sub;
+    text.append(t, s);
+    el.appendChild(text);
+    buttons.forEach(([label, fn]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'text-btn google-btn';
+      b.textContent = label;
+      b.addEventListener('click', fn);
+      el.appendChild(b);
+    });
+    googleList.appendChild(el);
+  };
+  accounts.forEach((a) => row(a.email, a.name || '', a.id === active, [
+    ...(a.id === active ? [] : [['Switch', async () => { await window.browserAPI.googleSwitch(a.id); renderGoogleAccounts(); showToast('Now using ' + a.email); }]]),
+    ['Remove', async () => { await window.browserAPI.googleRemove(a.id); renderGoogleAccounts(); }],
+  ]));
+  if (accounts.length) row('No account', 'Signed out of Google sites', !active, active ? [['Use', async () => { await window.browserAPI.googleSwitch(null); renderGoogleAccounts(); }]] : []);
+  else googleList.innerHTML = '<p class="settings-hint">No Google accounts yet.</p>';
+}
+document.getElementById('googleAddBtn').addEventListener('click', async () => {
+  if (!window.browserAPI.googleAdd) return;
+  closeAllPanels();
+  await window.browserAPI.googleAdd();
+});
+if (window.browserAPI.onGoogleChanged) {
+  window.browserAPI.onGoogleChanged((d) => { if (d && d.email) showToast('Signed in as ' + d.email); renderGoogleAccounts(); });
+}
+
 async function loadSettings() {
+  renderGoogleAccounts();
   const settings = await window.browserAPI.getSettings();
   googleApiKeyInput.value = settings.googleApiKey || '';
   googleCxInput.value = settings.googleCx || '';
   setSearchMode(settings.searchMode || 'direct');
+  uiStyleToggle.dataset.value = settings.uiStyle;
 }
 
 saveSettingsBtn.addEventListener('click', async () => {
   await window.browserAPI.setSettings({
     searchMode: searchModeToggle.dataset.value,
+    uiStyle: uiStyleToggle.dataset.value,
     googleApiKey: googleApiKeyInput.value.trim(),
     googleCx: googleCxInput.value.trim(),
   });
@@ -530,6 +584,7 @@ saveSettingsBtn.addEventListener('click', async () => {
 document.getElementById('resetSettingsBtn').addEventListener('click', async () => {
   await window.browserAPI.setSettings({
     searchMode: 'direct',
+    uiStyle: window.KitheNative ? 'custom' : 'default',
     searchEngine: 'https://www.google.com/search?q=%s',
     googleApiKey: '',
     googleCx: '',

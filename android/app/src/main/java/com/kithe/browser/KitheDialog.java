@@ -1,6 +1,7 @@
 package com.kithe.browser;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Dialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -10,11 +11,18 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 // Kithe-styled replacement for the stock Android dialogs: dark, rounded, purple and blue.
+// With `system` on (the Default choice in settings) the stock ones are used instead.
 final class KitheDialog {
+    static boolean system = false;
+
     static final int CARD = 0xFF26272F;
     static final int LINE = 0xFF34353F;
     static final int TEXT = 0xFFE8E8EE;
@@ -79,6 +87,7 @@ final class KitheDialog {
     }
 
     static Dialog show(Activity a, String title, String message, View extra, String yes, Runnable onYes, String no, Runnable onNo, Runnable onCancel, boolean cancelable) {
+        if (system) return showSystem(a, title, message, extra, yes, onYes, no, onNo, onCancel, cancelable);
         LinearLayout c = card(a);
         if (title != null) {
             TextView t = new TextView(a);
@@ -118,5 +127,47 @@ final class KitheDialog {
         if (onCancel != null) d.setOnCancelListener(x -> onCancel.run());
         d.show();
         return d;
+    }
+
+    static AlertDialog.Builder systemBuilder(Activity a) {
+        return new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert);
+    }
+
+    static Dialog showSystem(Activity a, String title, String message, View extra, String yes, Runnable onYes, String no, Runnable onNo, Runnable onCancel, boolean cancelable) {
+        AlertDialog.Builder b = systemBuilder(a).setTitle(title).setMessage(message).setCancelable(cancelable);
+        if (extra != null) {
+            FrameLayout box = new FrameLayout(a);
+            box.setPadding(dp(a, 20), dp(a, 8), dp(a, 20), 0);
+            box.addView(extra);
+            b.setView(box);
+        }
+        b.setPositiveButton(yes, (d, w) -> { if (onYes != null) onYes.run(); });
+        if (no != null) b.setNegativeButton(no, (d, w) -> { if (onNo != null) onNo.run(); });
+        if (onCancel != null) b.setOnCancelListener(d -> onCancel.run());
+        return b.show();
+    }
+
+    static void menu(Activity a, String title, Map<String, Runnable> items) {
+        if (system) {
+            List<Runnable> actions = new ArrayList<>(items.values());
+            systemBuilder(a).setTitle(title)
+                    .setItems(items.keySet().toArray(new String[0]), (d, which) -> actions.get(which).run())
+                    .show();
+            return;
+        }
+        LinearLayout c = card(a);
+        TextView t = new TextView(a);
+        t.setText(title);
+        t.setTextColor(TEXT);
+        t.setTextSize(19);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        c.addView(t);
+        final Dialog d = base(a, c, true);
+        for (Map.Entry<String, Runnable> item : items.entrySet()) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(a, 46));
+            lp.topMargin = dp(a, 10);
+            c.addView(button(a, item.getKey(), false, item.getValue(), d), lp);
+        }
+        d.show();
     }
 }

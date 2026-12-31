@@ -30,6 +30,8 @@ final class BrowserViewController: UIViewController {
     private let backButton = UIButton(type: .system)
     private let forwardButton = UIButton(type: .system)
     private let reloadButton = UIButton(type: .system)
+    private let accountsButton = UIButton(type: .system)
+    private var google: GoogleAccounts!
 
     private var progressObservation: NSKeyValueObservation?
     private var urlObservation: NSKeyValueObservation?
@@ -68,6 +70,8 @@ final class BrowserViewController: UIViewController {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
+        // Google refuses to sign in inside a browser that doesn't call itself Safari.
+        config.applicationNameForUserAgent = "Version/17.0 Mobile/15E148 Safari/604.1"
 
         webView = WKWebView(frame: .zero, configuration: config)
         webView.translatesAutoresizingMaskIntoConstraints = false
@@ -76,6 +80,12 @@ final class BrowserViewController: UIViewController {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.backgroundColor = .white
+        google = GoogleAccounts(store: config.websiteDataStore.httpCookieStore)
+        google.onChange = { [weak self] email in
+            let alert = UIAlertController(title: "Signed in", message: email, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            self?.present(alert, animated: true)
+        }
     }
 
     private func clearSiteCache() {
@@ -116,6 +126,7 @@ final class BrowserViewController: UIViewController {
         configure(backButton, systemName: "chevron.left", action: #selector(goBack))
         configure(forwardButton, systemName: "chevron.right", action: #selector(goForward))
         configure(reloadButton, systemName: "arrow.clockwise", action: #selector(reload))
+        configure(accountsButton, systemName: "person.crop.circle", action: #selector(showAccounts))
 
         progressBar.translatesAutoresizingMaskIntoConstraints = false
         progressBar.progressTintColor = Theme.accent
@@ -136,7 +147,7 @@ final class BrowserViewController: UIViewController {
         bar.translatesAutoresizingMaskIntoConstraints = false
         bar.backgroundColor = Theme.elevated
 
-        let stack = UIStackView(arrangedSubviews: [backButton, forwardButton, addressBar, reloadButton])
+        let stack = UIStackView(arrangedSubviews: [backButton, forwardButton, addressBar, reloadButton, accountsButton])
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.axis = .horizontal
         stack.spacing = 6
@@ -232,6 +243,42 @@ final class BrowserViewController: UIViewController {
     @objc private func goBack() { if webView.canGoBack { webView.goBack() } }
     @objc private func goForward() { if webView.canGoForward { webView.goForward() } }
     @objc private func reload() { webView.reload() }
+
+    /// Google accounts: the active one signs you in on Gmail, Drive, Docs and the other Google sites.
+    @objc private func showAccounts() {
+        let (accounts, active) = google.list()
+        let sheet = UIAlertController(title: "Google accounts",
+                                      message: "Used on Gmail, Drive, Docs, Sheets, Slides and Forms - not Google Search or YouTube.",
+                                      preferredStyle: .actionSheet)
+        for a in accounts {
+            let title = a.id == active ? "\u{2713} \(a.email)" : a.email
+            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+                guard let self else { return }
+                if a.id == active { self.confirmRemove(a.id, a.email) }
+                else { self.google.switchTo(a.id) { self.webView.reload() } }
+            })
+        }
+        if !accounts.isEmpty && active != nil {
+            sheet.addAction(UIAlertAction(title: "Sign out of Google sites", style: .default) { [weak self] _ in
+                self?.google.switchTo(nil) { self?.webView.reload() }
+            })
+        }
+        sheet.addAction(UIAlertAction(title: "Add Google account", style: .default) { [weak self] _ in
+            self?.google.beginAdd { self?.webView.load(URLRequest(url: GoogleAccounts.signInURL)) }
+        })
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.popoverPresentationController?.sourceView = accountsButton
+        present(sheet, animated: true)
+    }
+
+    private func confirmRemove(_ id: String, _ email: String) {
+        let alert = UIAlertController(title: email, message: "This is the active account.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Remove account", style: .destructive) { [weak self] _ in
+            self?.google.remove(id) { self?.webView.reload() }
+        })
+        alert.addAction(UIAlertAction(title: "Keep", style: .cancel))
+        present(alert, animated: true)
+    }
 }
 
 // MARK: - UITextFieldDelegate
@@ -268,7 +315,15 @@ extension BrowserViewController: WKNavigationDelegate {
             decisionHandler(.cancel)
             return
         }
-        decisionHandler(.allow)
+        if navigationAction.targetFrame?.isMainFrame ?? true {
+            google.scope(for: url) { decisionHandler(.allow) }
+        } else {
+            decisionHandler(.allow)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        google.pageFinished()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

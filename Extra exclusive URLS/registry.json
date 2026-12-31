@@ -34,10 +34,10 @@
     "iconImage": "Fighting Game/Favicon.png",
     "mobileEntry": "Fighting Game/kithe/index.html"
   },
-  "igx-assistant.com": {
-    "title": "IGX Assistant",
+  "bolide-assistant.com": {
+    "title": "Bolide Assistant",
     "type": "native",
-    "package": "com.igx.assistant",
-    "iconImage": "igx-assistant/icon.png"
+    "package": "com.subatomic.assistant",
+    "iconImage": "bolide-assistant/icon.png"
   }
 }

@@ -16,14 +16,14 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
-// Downloads the newest IGX Assistant straight from the web and hands it to
+// Downloads the newest Bolide Assistant straight from the web and hands it to
 // Android's installer, so the app never has to travel through a chat or a file.
-final class IgxInstaller {
+final class BolideInstaller {
     static final String HOST = "https://verticality.vercel.app/";
-    static final String SLUG = "igx-assistant";
-    static final String ACTION = "com.kithe.browser.IGX_INSTALL_STATUS";
+    static final String SLUG = "bolide-assistant";
+    static final String ACTION = "com.kithe.browser.BOLIDE_INSTALL_STATUS";
 
-    private IgxInstaller() {}
+    private BolideInstaller() {}
 
     interface Progress {
         void say(String message);
@@ -38,14 +38,14 @@ final class IgxInstaller {
                 say.say("Allow Kithe to install apps, then tap Install the app again.");
                 return;
             }
-            say.say("Finding the newest IGX Assistant…");
+            say.say("Finding the newest Bolide Assistant…");
             JSONObject info = new JSONObject(readText(HOST + "downloads/" + SLUG + "-version.json?t=" + System.currentTimeMillis()));
             String apk = HOST + info.optString("apk", "downloads/" + SLUG + ".apk").replaceFirst("^/", "") + "?v=" + info.optInt("versionCode");
-            say.say("Downloading IGX Assistant…");
+            say.say("Downloading Bolide Assistant…");
             install(ctx, apk);
             say.say("Tap Install when Android asks.");
         } catch (Exception e) {
-            say.say("Couldn't get IGX Assistant: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
+            say.say("Couldn't get Bolide Assistant: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
         }
     }
 
@@ -72,16 +72,16 @@ final class IgxInstaller {
         c.setUseCaches(false);
         PackageInstaller installer = ctx.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        params.setAppPackageName("com.igx.assistant");
+        params.setAppPackageName("com.subatomic.assistant");
         int id = installer.createSession(params);
         try (PackageInstaller.Session session = installer.openSession(id)) {
-            try (InputStream in = c.getInputStream(); OutputStream out = session.openWrite("igx", 0, c.getContentLengthLong())) {
+            try (InputStream in = c.getInputStream(); OutputStream out = session.openWrite("bolide", 0, c.getContentLengthLong())) {
                 byte[] buf = new byte[65536];
                 int n;
                 while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
                 session.fsync(out);
             }
-            Intent cb = new Intent(ctx, IgxInstallReceiver.class).setAction(ACTION);
+            Intent cb = new Intent(ctx, BolideInstallReceiver.class).setAction(ACTION);
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
             session.commit(PendingIntent.getBroadcast(ctx, id, cb, flags).getIntentSender());
         } catch (Exception e) {

@@ -65,6 +65,16 @@
         </p>
       </div>
 
+      <div class="settings-section">
+        <label>Menus and pop-ups</label>
+        <div id="uiStyleToggle" class="segmented" data-value="default">
+          <div class="segmented-thumb"></div>
+          <button type="button" class="segmented-opt" data-mode="default">Default</button>
+          <button type="button" class="segmented-opt" data-mode="custom">Custom</button>
+        </div>
+        <p class="settings-hint">Default uses your device's own menus and is faster. Custom uses Kithe's styled menus and is slower.</p>
+      </div>
+
       <div class="settings-section theme-row">
         <label>Accent color</label>
         <input type="color" id="accentPicker" value="#7c5cff" />
@@ -73,6 +83,13 @@
         <label>Background</label>
         <input type="color" id="bgPicker" value="#1e1f26" />
       </div>
+      <div class="settings-section" id="googleSection">
+        <label>Google accounts</label>
+        <div id="googleList" class="google-list"></div>
+        <button id="googleAddBtn" type="button" class="text-btn">＋ Add Google account</button>
+        <p class="settings-hint">The active account signs you in on Gmail, Drive, Docs, Sheets, Slides, Forms and other Google sites. It is not used for Google Search or YouTube, so nothing you do there is added to your Google history.</p>
+      </div>
+
       <div class="settings-section">
         <label>Apps</label>
         <div id="exclusiveList" class="exclusive-list"></div>

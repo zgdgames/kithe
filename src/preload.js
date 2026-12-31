@@ -20,6 +20,12 @@ contextBridge.exposeInMainWorld('browserAPI', {
   renameBookmark: (id, title) => ipcRenderer.invoke('bookmarks:rename', { id, title }),
   setBookmarkFolder: (id, folder) => ipcRenderer.invoke('bookmarks:setFolder', { id, folder }),
 
+  googleList: () => ipcRenderer.invoke('google:list'),
+  googleAdd: () => ipcRenderer.invoke('google:add'),
+  googleSwitch: (id) => ipcRenderer.invoke('google:switch', { id }),
+  googleRemove: (id) => ipcRenderer.invoke('google:remove', { id }),
+  onGoogleChanged: (cb) => ipcRenderer.on('google:changed', (e, data) => cb(data)),
+
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSettings: (partial) => ipcRenderer.invoke('settings:set', partial),
 

@@ -5,7 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
 
-public class IgxInstallReceiver extends BroadcastReceiver {
+public class BolideInstallReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
@@ -14,6 +14,6 @@ public class IgxInstallReceiver extends BroadcastReceiver {
         if (confirm == null) return;
         confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (MainActivity.visible) ctx.startActivity(confirm);
-        else UpdateChecker.notifyUser(ctx, "IGX Assistant ready", "Tap to install IGX Assistant.", confirm);
+        else UpdateChecker.notifyUser(ctx, "Bolide Assistant ready", "Tap to install Bolide Assistant.", confirm);
     }
 }
